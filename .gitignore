@@ -1,0 +1,14 @@
+# Local builds and macOS metadata
+.build/
+.DS_Store
+*.app/
+*.dSYM/
+xcuserdata/
+
+# Local usage records and exports
+.codex/
+*.jsonl
+*.csv
+index-v1.json
+.env
+.env.local
