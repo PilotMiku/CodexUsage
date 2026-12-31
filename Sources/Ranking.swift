@@ -1,11 +1,17 @@
 import SwiftUI
 
-private enum ProjectOrder: String {
-    case total = "Token 总量"
-    case fresh = "未缓存输入"
-    case output = "输出 Token"
-    case rate = "缓存命中率"
-    case count = "会话数"
+private enum ProjectOrder {
+    case total, fresh, output, rate, count
+
+    var title: String {
+        switch self {
+        case .total: L("Token 总量", "Total tokens")
+        case .fresh: L("未缓存输入", "Uncached input")
+        case .output: L("输出 Token", "Output tokens")
+        case .rate: L("缓存命中率", "Cache hit rate")
+        case .count: L("会话数", "Sessions")
+        }
+    }
 
     func value(_ project: Bucket) -> Double {
         switch self {
@@ -26,8 +32,8 @@ private struct RankedProject: Identifiable {
     var id: String { project.key }
 
     static func name(_ path: String) -> String {
-        if path == "~" { return "主目录" }
-        return path.split(separator: "/").last.map(String.init) ?? path
+        if path == "~" { return L("主目录", "Home") }
+        return L10n.displayName(path).split(separator: "/").last.map(String.init) ?? path
     }
 }
 
@@ -86,10 +92,10 @@ private struct ProjectColumns {
         rank = max(36, width * 0.05)
         total = max(92, width * 0.117)
         share = max(114, width * 0.179)
-        fresh = max(94, width * 0.126)
-        output = max(94, width * 0.118)
-        rate = max(90, width * 0.107)
-        count = max(64, width * 0.079)
+        fresh = max(L10n.isEnglish ? 104 : 94, width * 0.126)
+        output = max(L10n.isEnglish ? 99 : 94, width * 0.118)
+        rate = max(L10n.isEnglish ? 95 : 90, width * 0.107)
+        count = max(L10n.isEnglish ? 70 : 64, width * 0.079)
         arrow = max(18, width * 0.024)
     }
 
@@ -111,8 +117,8 @@ struct RankingPanel: View {
         let rows = ProjectPage(projects, matching: search, page: page, order: order, descending: descending)
         VStack(spacing: 0) {
             HStack(spacing: 9) {
-                Text("项目用量排行").font(.system(size: 17, weight: .semibold))
-                Text(rows.count.formatted())
+                Text(L("项目用量排行", "Project rankings")).font(.system(size: 17, weight: .semibold))
+                Text(UsageText.number(rows.count))
                     .font(.system(size: 12, weight: .semibold).monospacedDigit())
                     .foregroundStyle(.blue)
                     .padding(.horizontal, 8).frame(height: 22)
@@ -144,10 +150,10 @@ struct RankingPanel: View {
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("搜索项目或目录", text: $search)
+            TextField(L("搜索项目或目录", "Search projects or folders"), text: $search)
                 .textFieldStyle(.plain)
                 .focused($searching)
-                .accessibilityLabel("搜索项目或目录")
+                .accessibilityLabel(L("搜索项目或目录", "Search projects or folders"))
                 .accessibilityIdentifier("ranking.search")
                 .onExitCommand {
                     if search.isEmpty { searching = false } else { search = "" }
@@ -160,7 +166,7 @@ struct RankingPanel: View {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("清空搜索")
+                .accessibilityLabel(L("清空搜索", "Clear search"))
             }
         }
         .font(.system(size: 13))
@@ -176,10 +182,10 @@ struct RankingPanel: View {
         GeometryReader { proxy in
             let c = ProjectColumns(proxy.size.width)
             HStack(spacing: 0) {
-                Text("排名").frame(width: c.rank)
-                Text("项目").padding(.leading, 6).frame(maxWidth: .infinity, alignment: .leading)
+                Text(L("排名", "Rank")).frame(width: c.rank)
+                Text(L("项目", "Project")).padding(.leading, 6).frame(maxWidth: .infinity, alignment: .leading)
                 sortButton(.total).frame(width: c.total, alignment: .trailing)
-                Text("用量占比").padding(.leading, c.shareInset).frame(width: c.share, alignment: .leading)
+                Text(L("用量占比", "Share of total")).padding(.leading, c.shareInset).frame(width: c.share, alignment: .leading)
                 sortButton(.fresh).frame(width: c.fresh, alignment: .trailing)
                 sortButton(.output).frame(width: c.output, alignment: .trailing)
                 sortButton(.rate).frame(width: c.rate, alignment: .trailing)
@@ -205,7 +211,7 @@ struct RankingPanel: View {
             page = 1
         } label: {
             HStack(spacing: 4) {
-                Text(column.rawValue)
+                Text(column.title).minimumScaleFactor(0.9)
                 Image(systemName: symbol).font(.system(size: 9, weight: .semibold)).frame(width: 10)
             }
             .frame(height: 32)
@@ -213,16 +219,18 @@ struct RankingPanel: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(active ? Color.blue : Color.secondary)
-        .accessibilityLabel(column.rawValue)
-        .accessibilityValue(active ? (descending ? "降序" : "升序") : "未排序")
-        .help(active && descending ? "按\(column.rawValue)升序排列" : "按\(column.rawValue)降序排列")
+        .accessibilityLabel(column.title)
+        .accessibilityValue(active ? (descending ? L("降序", "Descending") : L("升序", "Ascending")) : L("未排序", "Unsorted"))
+        .help(active && descending
+              ? L("按\(column.title)升序排列", "Sort by \(column.title.lowercased()), ascending")
+              : L("按\(column.title)降序排列", "Sort by \(column.title.lowercased()), descending"))
     }
 
     private var emptyResult: some View {
         VStack(spacing: 10) {
-            Text(search.isEmpty ? "当前范围没有用量记录" : "没有匹配的项目")
+            Text(search.isEmpty ? L("当前范围没有用量记录", "No usage for this selection") : L("没有匹配的项目", "No matching projects"))
                 .foregroundStyle(.secondary)
-            Button(search.isEmpty ? "查看全部用量" : "清空搜索") {
+            Button(search.isEmpty ? L("查看全部用量", "Show all usage") : L("清空搜索", "Clear search")) {
                 page = 1
                 if search.isEmpty {
                     order = .total
@@ -240,26 +248,26 @@ struct RankingPanel: View {
 
     private func pagination(_ data: ProjectPage) -> some View {
         HStack(spacing: 4) {
-            Text("共 \(data.count) 个项目").foregroundStyle(.secondary)
+            Text(L("共 \(data.count) 个项目", L10n.count(data.count, "project"))).foregroundStyle(.secondary)
             Spacer()
             Button { page = data.page - 1 } label: {
                 Image(systemName: "chevron.left").frame(width: 28, height: 28)
             }
             .disabled(data.page == 1)
-            .accessibilityLabel("上一页")
+            .accessibilityLabel(L("上一页", "Previous page"))
             ForEach(data.pageButtons, id: \.self) { n in
                 if n > 0 {
                     Button {
                         page = n
                     } label: {
-                        Text(n.formatted())
+                        Text(UsageText.number(n))
                             .fontWeight(n == data.page ? .semibold : .regular)
                             .foregroundStyle(n == data.page ? Color.blue : Color.primary)
                             .frame(minWidth: 28, minHeight: 28)
                             .background(.blue.opacity(n == data.page ? 0.12 : 0), in: Capsule())
                             .contentShape(Rectangle())
                     }
-                    .accessibilityLabel("第 \(n) 页")
+                    .accessibilityLabel(L("第 \(n) 页", "Page \(n)"))
                     .accessibilityAddTraits(n == data.page ? .isSelected : [])
                 } else {
                     Text("…").foregroundStyle(.secondary).frame(width: 20)
@@ -269,7 +277,7 @@ struct RankingPanel: View {
                 Image(systemName: "chevron.right").frame(width: 28, height: 28)
             }
             .disabled(data.page == data.pages)
-            .accessibilityLabel("下一页")
+            .accessibilityLabel(L("下一页", "Next page"))
         }
         .buttonStyle(.plain)
         .font(.system(size: 12).monospacedDigit())
@@ -297,7 +305,7 @@ private struct ProjectLine: View {
                     amount(project.output).frame(width: c.output, alignment: .trailing)
                     Text(project.input > 0 ? percentage(project.rate, places: 2) : "—")
                         .frame(width: c.rate, alignment: .trailing)
-                    Text(project.count.formatted()).frame(width: c.count, alignment: .trailing)
+                    Text(UsageText.number(project.count)).frame(width: c.count, alignment: .trailing)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(hovered ? Color.blue : Color.secondary.opacity(0.55))
@@ -314,14 +322,22 @@ private struct ProjectLine: View {
         }
         .buttonStyle(.plain)
         .onHover { hovered = $0 }
-        .help("筛选项目 \(project.key)\n\(project.total.formatted()) Token")
-        .accessibilityLabel("第 \(item.rank) 名，\(item.label)")
-        .accessibilityValue("总用量 \(project.total) Token，占比 \(percentage(item.share * 100, places: 1))，\(project.count) 个会话")
-        .accessibilityHint("筛选此项目")
+        .help(L("筛选项目 \(project.key)\n\(UsageText.number(project.total)) Token",
+                "Filter by \(L10n.displayName(project.key))\n\(L10n.count(project.total, "token"))"))
+        .accessibilityLabel(L("第 \(item.rank) 名，\(item.label)", "Rank \(item.rank), \(item.label)"))
+        .accessibilityValue(accessibleUsage)
+        .accessibilityHint(L("筛选此项目", "Filter by this project"))
+    }
+
+    private var accessibleUsage: String {
+        let project = item.project
+        let share = percentage(item.share * 100, places: 1)
+        return L("总用量 \(UsageText.number(project.total)) Token，占比 \(share)，\(project.count) 个会话",
+                 "\(L10n.count(project.total, "token")), \(share) of total, \(L10n.count(project.count, "session"))")
     }
 
     private var rank: some View {
-        Text(item.rank.formatted())
+        Text(UsageText.number(item.rank))
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(item.rank <= 3 ? Color.blue : Color.secondary)
             .frame(minWidth: 24, minHeight: 23)

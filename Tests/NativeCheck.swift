@@ -9,6 +9,25 @@ import Combine
         env["CODEX_USAGE_COMPACT"] == "1" ? NSSize(width: 880, height: 690) : NSSize(width: 1310, height: 804)
     }
 
+    static func testLanguageMenu(_ window: NSWindow, _ store: DashboardStore) {
+        let initial = L10n.language
+        let query = store.query
+        let summary = store.summary
+        let size = window.contentView?.bounds.size
+        for language in [AppLanguage.zh, .en, initial] {
+            let submenus = NSApp.mainMenu?.items.compactMap(\.submenu).flatMap { $0.items.compactMap(\.submenu) }
+            guard let menu = submenus?.first(where: { $0.title == L("语言", "Language") }),
+                  let i = menu.items.firstIndex(where: { $0.representedObject as? String == language.rawValue })
+            else { fatalError("Language menu missing") }
+            menu.performActionForItem(at: i)
+            precondition(L10n.language == language && window.title == L10n.name)
+            precondition(store.query == query && store.summary == summary)
+            precondition(window.contentView?.bounds.size == size)
+            precondition(NSApp.mainMenu?.items.contains { $0.submenu?.title == L("显示", "View") } == true)
+        }
+        print("Language menu passed, filters and totals preserved")
+    }
+
     // Only send test events inside the fixed-size check window.
     static func testClicks(_ window: NSWindow, _ store: DashboardStore) async {
         var eventNumber = 0
@@ -167,6 +186,7 @@ import Combine
                     }
                 }
             }
+            if env["CODEX_USAGE_SWITCH"] == "1" { testLanguageMenu(window, store) }
             if env["CODEX_USAGE_FILTERED"] != "1" {
                 store.filter { $0 = UsageQuery() }
                 precondition(store.summary == result)

@@ -45,16 +45,18 @@ private struct NightSky: View {
     }
 }
 
-private func dayLabel(_ day: String, full: Bool = false) -> String {
-    let parts = day.split(separator: "-").compactMap { Int($0) }
-    guard parts.count == 3 else { return day }
-    return (full ? "\(parts[0]) 年 " : "") + "\(parts[1]) 月 \(parts[2]) 日"
+private func periodLabel(_ summary: Summary) -> String {
+    guard L10n.isEnglish else {
+        return summary.from == summary.to ? summary.from : "\(summary.from) – \(summary.to)"
+    }
+    let end = Recap.dayLabel(summary.to, full: true)
+    if summary.from == summary.to { return end }
+    let start = Recap.dayLabel(summary.from, full: summary.from.prefix(4) != summary.to.prefix(4))
+    return "\(start) – \(end)"
 }
 
-private func rateLabel(_ rate: Double) -> String {
-    if rate > 0 && rate < 0.1 { return "不足 0.1%" }
-    if rate > 99.95 && rate < 100 { return "超过 99.9%" }
-    return rate.formatted(.number.precision(.fractionLength(0...1))) + "%"
+private func tokenLabel(_ value: Int) -> String {
+    "\(UsageText.compact(value)) \(value == 1 ? "token" : "tokens")"
 }
 
 private struct RecapPage: View {
@@ -65,53 +67,71 @@ private struct RecapPage: View {
     var palette: RecapTheme { RecapTheme(page) }
     private var title: String {
         switch page {
-        case 0: return year == nil ? "这段时间，你用了" : "这一年，你用了"
-        case 1: return "最长连续活跃"
-        case 2: return "用量最多的模型"
-        case 3: return "用量最多的项目"
-        default: return year == nil ? "你的使用风格" : "你的年度称号"
+        case 0:
+            if let year { return L("这一年，你用了", "In \(year), you used") }
+            return L("这段时间，你用了", "In this period, you used")
+        case 1: return L("最长连续活跃", "Your longest streak")
+        case 2: return L("用量最多的模型", "Your top model by tokens")
+        case 3: return L("用量最多的项目", "Your top project by tokens")
+        default: return year == nil ? L("你的使用风格", "Your usage style") : L("你的年度称号", "Your title for the year")
         }
     }
     private var fact: String {
         switch page {
         case 0: return UsageText.compact(summary.total.total)
-        case 1: return "\(report.longest) 天"
-        case 2: return summary.models.first?.key ?? "—"
+        case 1: return L("\(report.longest) 天", L10n.count(report.longest, "day"))
+        case 2: return summary.models.first.map { L10n.displayName($0.key) } ?? "—"
         case 3:
             guard let name = summary.projects.first?.key else { return "—" }
-            if name == "~" { return "主目录" }
-            return name.split(separator: "/").last.map(String.init) ?? name
+            if name == "~" { return L("主目录", "Home") }
+            return L10n.displayName(name.split(separator: "/").last.map(String.init) ?? name)
         default: return report.persona
         }
     }
     private var caption: String {
         switch page {
-        case 0: return "\(summary.active) 个活跃日   ·   \(UsageText.number(summary.total.count)) 个会话"
+        case 0:
+            return L("\(summary.active) 个活跃日   ·   \(UsageText.number(summary.total.count)) 个会话",
+                     "\(L10n.count(summary.active, "active day"))  ·  \(L10n.count(summary.total.count, "session"))")
         case 1:
-            if report.longest <= 1 { return "累计活跃 \(summary.active) 天" }
+            if report.longest <= 1 { return L("累计活跃 \(summary.active) 天", L10n.count(summary.active, "active day")) }
             let full = report.streakStart.prefix(4) != report.streakEnd.prefix(4)
-            return "\(dayLabel(report.streakStart, full: full)) 至 \(dayLabel(report.streakEnd, full: full))"
-        case 2: return "占总用量的 \(rateLabel(report.topModelShare))"
-        case 3: return "占总用量的 \(rateLabel(report.topProjectShare))"
-        default: return "\(summary.active) 天   ·   \(summary.projects.count) 个项目   ·   \(summary.models.count) 个模型"
+            let start = Recap.dayLabel(report.streakStart, full: full)
+            let end = Recap.dayLabel(report.streakEnd, full: full)
+            return L("\(start) 至 \(end)", "\(start) – \(end)")
+        case 2, 3:
+            let share = Recap.rateLabel(page == 2 ? report.topModelShare : report.topProjectShare)
+            return L("占总用量的 \(share)", "\(share) of all tokens")
+        default:
+            return L("\(summary.active) 天   ·   \(summary.projects.count) 个项目   ·   \(summary.models.count) 个模型",
+                     "\(L10n.count(summary.active, "day"))  ·  \(L10n.count(summary.projects.count, "project"))  ·  \(L10n.count(summary.models.count, "model"))")
         }
     }
     private var paragraph: String {
         switch page {
         case 0:
-            let first = dayLabel(report.firstDay, full: year == nil)
-            return "首个活跃日是 \(first)。输入共 \(UsageText.compact(summary.total.input)) 个 Token，输出共 \(UsageText.compact(summary.total.output)) 个 Token。"
+            let first = Recap.dayLabel(report.firstDay, full: year == nil)
+            let input = UsageText.compact(summary.total.input)
+            let output = UsageText.compact(summary.total.output)
+            return L("首个活跃日是 \(first)。输入共 \(input) 个 Token，输出共 \(output) 个 Token。",
+                     "Your first active day was \(first). You used \(input) input \(summary.total.input == 1 ? "token" : "tokens") and \(output) output \(summary.total.output == 1 ? "token" : "tokens").")
         case 1:
             guard let peak = report.peak else { return "" }
-            let date = dayLabel(peak.key, full: year == nil)
-            return "\(date) 是用量最高的一天。当天 \(peak.count) 个会话共用了 \(UsageText.compact(peak.total)) 个 Token，占这段时间的 \(rateLabel(report.peakShare))。"
+            let date = Recap.dayLabel(peak.key, full: year == nil)
+            let share = Recap.rateLabel(report.peakShare)
+            return L("\(date) 是用量最高的一天。当天 \(peak.count) 个会话共用了 \(UsageText.compact(peak.total)) 个 Token，占这段时间的 \(share)。",
+                     "\(date) was your busiest day. You used \(tokenLabel(peak.total)) across \(L10n.count(peak.count, "session")), accounting for \(share) of the total.")
         case 2:
             guard let model = summary.models.first else { return "" }
-            let companion = summary.models.dropFirst().first.map { "排在第二位的是 \($0.key)。" } ?? "这段记录中只出现了这一个模型。"
-            return "它出现在 \(model.count) 个会话里，贡献了 \(UsageText.compact(model.total)) 个 Token。" + companion
+            let companion = summary.models.dropFirst().first.map {
+                L("排在第二位的是 \($0.key)。", "\(L10n.displayName($0.key)) came in second.")
+            } ?? L("这段记录中只出现了这一个模型。", "It was the only model in this period.")
+            return L("它出现在 \(model.count) 个会话里，贡献了 \(UsageText.compact(model.total)) 个 Token。\(companion)",
+                     "This model used \(tokenLabel(model.total)) across \(L10n.count(model.count, "session")). \(companion)")
         case 3:
             guard let project = summary.projects.first else { return "" }
-            return "这段时间，你在 \(summary.projects.count) 个项目里使用了 Codex。其中 \(project.count) 个会话来自这个项目，累计 \(UsageText.compact(project.total)) 个 Token。"
+            return L("这段时间，你在 \(summary.projects.count) 个项目里使用了 Codex。其中 \(project.count) 个会话来自这个项目，累计 \(UsageText.compact(project.total)) 个 Token。",
+                     "You used Codex on \(L10n.count(summary.projects.count, "project")). This one accounted for \(tokenLabel(project.total)) across \(L10n.count(project.count, "session")).")
         default: return report.verdict
         }
     }
@@ -127,13 +147,13 @@ private struct RecapPage: View {
                         .foregroundStyle(LinearGradient(colors:[.white, palette.accent],startPoint:.top,endPoint:.bottomTrailing))
                         .help(fact)
                     if page == 0 {
-                        Text("Token").font(.system(size:21,weight:.semibold,design:.rounded)).foregroundStyle(palette.accent)
+                        Text(L("Token", summary.total.total == 1 ? "token" : "tokens")).fixedSize().font(.system(size:21,weight:.semibold,design:.rounded)).foregroundStyle(palette.accent)
                     }
                 }.frame(height: 62,alignment:.leading)
                 Text(caption).font(.system(size: 16,weight:.semibold)).foregroundStyle(palette.accent)
                     .lineLimit(1).minimumScaleFactor(0.74)
                 Text(paragraph).font(.system(size:15)).lineSpacing(5).foregroundStyle(.white.opacity(0.87))
-                    .fixedSize(horizontal:false, vertical:true).padding(.top,4)
+                    .lineLimit(6).minimumScaleFactor(0.85).padding(.top,4).help(paragraph)
             }.frame(width:342,alignment:.leading)
             RecapArt(page:page,summary:summary,accent:palette.accent,highlight:palette.highlight)
                 .frame(width:300,height:280)
@@ -164,31 +184,34 @@ struct RecapCard: View {
     var body: some View {
         let summary = report.summary
         VStack(spacing: 0) {
-            Text(verbatim: year.map { "Codex  ·  \(String($0)) 年度回顾" } ?? "Codex  ·  用量回顾")
+            Text(verbatim: year.map { L("Codex  ·  \(String($0)) 年度回顾", "Codex  ·  \(String($0)) Year in Review") }
+                 ?? L("Codex  ·  用量回顾", "Codex  ·  Usage Recap"))
                 .font(.system(size:20,weight:.semibold)).tracking(2)
-            Text(summary.from == summary.to ? summary.from : "\(summary.from)  —  \(summary.to)")
+            Text(L(summary.from == summary.to ? summary.from : "\(summary.from)  —  \(summary.to)", periodLabel(summary)))
                 .font(.system(size:14,weight:.medium)).foregroundStyle(.white.opacity(0.68)).padding(.top, 10)
             Spacer()
             RecapArt(page:4,summary:summary,accent:gold.accent,highlight:gold.highlight)
                 .frame(width:310,height:280)
             Text(report.persona).font(.system(size:52,weight:.heavy)).foregroundStyle(gold.accent)
+                .lineLimit(1).minimumScaleFactor(0.7)
             Text(report.verdict.replacingOccurrences(of:"。", with:"。\n").trimmingCharacters(in:.newlines))
                 .font(.system(size:18)).lineSpacing(7)
                 .multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
                 .padding(.top,18).padding(.horizontal,12)
             Spacer()
             HStack(spacing:0) {
-                stat("Token 总量", UsageText.compact(summary.total.total))
-                stat("活跃天数", String(summary.active))
-                stat("会话数", UsageText.number(summary.total.count))
-                stat("项目数", String(summary.projects.count))
+                stat(L("Token 总量", "Total tokens"), UsageText.compact(summary.total.total))
+                stat(L("活跃天数", "Active days"), String(summary.active))
+                stat(L("会话数", "Sessions"), UsageText.number(summary.total.count))
+                stat(L("项目数", "Projects"), String(summary.projects.count))
             }
             .padding(.vertical,23)
             .background(.white.opacity(0.09),in: RoundedRectangle(cornerRadius: 22))
-            Text("按本机日志统计").font(.system(size:13)).foregroundStyle(.white.opacity(0.6)).padding(.top,22)
+            Text(L("按本机日志统计", "Based on logs from this Mac")).font(.system(size:13)).foregroundStyle(.white.opacity(0.6)).padding(.top,22)
         }
         .padding(40).frame(width:600,height:780)
         .foregroundStyle(.white).background(NightSky(theme:gold)).environment(\.colorScheme,.dark)
+        .environment(\.locale, L10n.locale)
     }
 
     @MainActor func png() -> Data? {
@@ -211,7 +234,8 @@ struct RecapView: View {
     @State private var exporting = false
     @State private var errorMessage = ""
     @State private var saved = false
-    private let sections = ["总览","节奏","模型","项目","称号"]
+    private let sections = [L("总览","Overview"), L("节奏","Activity"), L("模型","Models"),
+                            L("项目","Projects"), L("称号","Title")]
 
     init(data: Snapshot, query: UsageQuery) {
         _data = State(initialValue:data)
@@ -236,29 +260,29 @@ struct RecapView: View {
     private var header: some View {
         HStack(spacing: 12) {
             Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:36,height:36)
-            Text("用量回顾").font(.system(size:18,weight:.bold))
+            Text(L("用量回顾", "Usage Recap")).font(.system(size:18,weight:.bold))
             Spacer()
             Menu {
-                Picker("回顾范围", selection: $year) {
+                Picker(L("回顾范围", "Recap period"), selection: $year) {
                     ForEach(Recap.years(in:data),id:\.self) { number in
-                        Text(verbatim: String(number) + " 年度").tag(Optional(number))
+                        Text(verbatim: L(String(number) + " 年度", String(number))).tag(Optional(number))
                     }
                     Divider()
-                    Text("当前筛选").tag(Int?.none)
+                    Text(L("当前筛选", "Current filters")).tag(Int?.none)
                 }.pickerStyle(.inline)
             } label: {
-                Text(verbatim: year.map { "\(String($0)) 年度" } ?? "当前筛选").fontWeight(.semibold)
+                Text(verbatim: year.map { L("\(String($0)) 年度", String($0)) } ?? L("当前筛选", "Current filters")).fontWeight(.semibold)
             }.menuStyle(.button).buttonStyle(.glass).controlSize(.large)
-                .help("年度包含全年本机记录，当前筛选沿用看板选项")
+                .help(L("年度包含全年本机记录，当前筛选沿用看板选项", "Choose a year for all local sessions or Current filters for the dashboard selection."))
             Button { dismiss() } label: {
                 Image(systemName:"xmark").frame(width:34,height:34)
-            }.buttonStyle(GelButtonStyle()).accessibilityLabel("关闭回顾").keyboardShortcut(.cancelAction)
+            }.buttonStyle(GelButtonStyle()).accessibilityLabel(L("关闭回顾", "Close recap")).keyboardShortcut(.cancelAction)
         }
     }
 
     private func save(_ report: Recap) {
         guard let data = RecapCard(report:report,year:year).png() else {
-            errorMessage = "暂时无法绘制总结卡，请重试。"
+            errorMessage = L("暂时无法绘制总结卡，请重试。", "Couldn’t create the recap card. Please try again.")
             return
         }
         file = RecapPNG(data)
@@ -271,7 +295,7 @@ struct RecapView: View {
                 Button { navigate(i) } label: {
                     VStack(spacing:7) {
                         Capsule().fill(i == page ? RecapTheme(page).accent : Color.white.opacity(i < page ? 0.7 : 0.18))
-                            .frame(width: i == page ? 61 : 44,height:4)
+                            .frame(width: i == page ? 61 : (L10n.isEnglish ? 54 : 44),height:4)
                         Text(sections[i]).font(.system(size:12,weight:.medium)).foregroundStyle(.white.opacity(i == page ? 1 : 0.68))
                     }.frame(height:40).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityAddTraits(i == page ? .isSelected : [])
@@ -280,21 +304,21 @@ struct RecapView: View {
             if page > 0 {
                 Button { navigate(page-1) } label: {
                     Image(systemName:"chevron.left").frame(width:40,height:40)
-                }.buttonStyle(GelButtonStyle()).accessibilityLabel("上一页")
+                }.buttonStyle(GelButtonStyle()).accessibilityLabel(L("上一页", "Previous page"))
             }
             if page < 4 {
                 Button { navigate(page+1) } label: {
                     HStack(spacing:8) {
-                        Text(page == 3 ? "揭晓称号" : "下一页")
+                        Text(page == 3 ? L("揭晓称号", "Reveal Title") : L("下一页", "Next"))
                         Image(systemName:"arrow.right")
-                    }.fontWeight(.semibold).frame(width:114,height:40)
+                    }.fontWeight(.semibold).frame(width:L10n.isEnglish ? 134 : 114,height:40)
                 }.buttonStyle(GelButtonStyle(prominent:true,accent:.indigo))
             } else {
                 Button { save(report) } label: {
-                    Label(saved ? "再次保存" : "保存总结卡",systemImage:saved ? "checkmark" : "square.and.arrow.down")
+                    Label(saved ? L("再次保存", "Save Again") : L("保存总结卡", "Save Card"),systemImage:saved ? "checkmark" : "square.and.arrow.down")
                         .fontWeight(.semibold).frame(width:139,height:40)
                 }.buttonStyle(GelButtonStyle(prominent:true,accent:.indigo))
-                    .help("导出 PNG，仅包含汇总数字和评语")
+                    .help(L("导出 PNG，仅包含汇总数字和评语", "Save a PNG with summary stats and your title, without project or model names."))
             }
         }
     }
@@ -307,9 +331,9 @@ struct RecapView: View {
         VStack(spacing: 0) {
             header
             HStack(spacing:7) {
-                Text(s.from == s.to ? s.from : "\(s.from) – \(s.to)")
+                Text(periodLabel(s))
                 Text("·")
-                Text(year == nil ? "沿用当前筛选" : "全部本地会话")
+                Text(year == nil ? L("沿用当前筛选", "Current filters") : L("全部本地会话", "All local sessions"))
             }.font(.system(size:12)).foregroundStyle(.white.opacity(0.7)).frame(maxWidth:.infinity,alignment:.leading).padding(.top,10)
             if s.total.total > 0 {
                 ZStack {
@@ -318,8 +342,8 @@ struct RecapView: View {
                 }.frame(maxWidth:.infinity,maxHeight:.infinity)
                 footer(report)
             } else {
-                ContentUnavailableView("还没有用量记录",systemImage:"calendar.badge.clock",
-                                       description: Text("换一个年份或筛选范围试试。"))
+                ContentUnavailableView(L("还没有用量记录", "No usage records"),systemImage:"calendar.badge.clock",
+                                       description: Text(L("换一个年份或筛选范围试试。", "Try another year or change the dashboard filters.")))
                     .frame(maxWidth:.infinity,maxHeight:.infinity)
             }
         }
@@ -337,21 +361,21 @@ struct RecapView: View {
         .background {
             if s.total.total > 0 {
                 HStack {
-                    Button("上一页") { navigate(page-1) }.keyboardShortcut(.leftArrow,modifiers:[])
-                    Button("下一页") { navigate(page+1) }.keyboardShortcut(.rightArrow,modifiers:[])
+                    Button(L("上一页", "Previous page")) { navigate(page-1) }.keyboardShortcut(.leftArrow,modifiers:[])
+                    Button(L("下一页", "Next page")) { navigate(page+1) }.keyboardShortcut(.rightArrow,modifiers:[])
                 }.opacity(0).accessibilityHidden(true)
             }
         }
         .fileExporter(isPresented:$exporting,document:file,contentType:.png,
-                      defaultFilename:"Codex-用量回顾-\(s.from)-\(s.to)") { result in
+                      defaultFilename:L("Codex-用量回顾-\(s.from)-\(s.to)", "Codex-Recap-\(s.from)-\(s.to)")) { result in
             switch result {
             case .success: saved = true
             case .failure(let error): errorMessage = error.localizedDescription
             }
             file = nil
         }
-        .alert("总结卡保存失败", isPresented: Binding(get:{ !errorMessage.isEmpty },set:{ if !$0 { errorMessage = "" } })) {
-            Button("好") { errorMessage = "" }
+        .alert(L("总结卡保存失败", "Couldn’t save the recap card"), isPresented: Binding(get:{ !errorMessage.isEmpty },set:{ if !$0 { errorMessage = "" } })) {
+            Button(L("好", "OK")) { errorMessage = "" }
         } message: { Text(errorMessage) }
     }
 }

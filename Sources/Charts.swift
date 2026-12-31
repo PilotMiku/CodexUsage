@@ -5,13 +5,13 @@ private enum TrendMetric: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .total: "Token 总量"
-        case .input: "输入 Token"
-        case .fresh: "未缓存输入"
-        case .output: "输出 Token"
-        case .reasoning: "推理 Token"
-        case .rate: "缓存命中率"
-        case .count: "活跃会话"
+        case .total: L("Token 总量", "Total tokens")
+        case .input: L("输入 Token", "Input tokens")
+        case .fresh: L("未缓存输入", "Uncached input")
+        case .output: L("输出 Token", "Output tokens")
+        case .reasoning: L("推理 Token", "Reasoning tokens")
+        case .rate: L("缓存命中率", "Cache hit rate")
+        case .count: L("活跃会话", "Active sessions")
         }
     }
     func value(_ row: Bucket) -> Double? {
@@ -26,23 +26,17 @@ private enum TrendMetric: String, CaseIterable {
         }
     }
     func label(_ n: Double) -> String {
-        if self == .rate { return n.formatted(.number.precision(.fractionLength(0...2))) + "%" }
-        return chartNumber(n)
+        if self == .rate { return n.formatted(.number.locale(L10n.locale).precision(.fractionLength(0...2))) + "%" }
+        return L10n.compact(n)
     }
-}
-
-private func chartNumber(_ n: Double) -> String {
-    let scale = n >= 1e8 ? 1e8 : n >= 1e4 ? 1e4 : 1
-    let suffix = scale == 1e8 ? " 亿" : scale == 1e4 ? " 万" : ""
-    return (n / scale).formatted(.number.precision(.fractionLength(0...2))) + suffix
 }
 
 private struct EmptyChart: View {
     let reset: () -> Void
     var body: some View {
         VStack(spacing: 8) {
-            Text("当前范围没有用量记录").foregroundStyle(.secondary)
-            Button("查看全部用量", action: reset).buttonStyle(.link)
+            Text(L("当前范围没有用量记录", "No usage for this selection")).foregroundStyle(.secondary)
+            Button(L("查看全部用量", "Show all usage"), action: reset).buttonStyle(.link)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -63,10 +57,10 @@ struct TrendPanel: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 12) {
-                Text("每日趋势").font(.system(size: 17, weight: .semibold))
+                Text(L("每日趋势", "Daily usage")).font(.system(size: 17, weight: .semibold))
                 Spacer(minLength: 4)
                 Menu {
-                    Picker("趋势指标", selection: $metric) {
+                    Picker(L("趋势指标", "Metric"), selection: $metric) {
                         ForEach(TrendMetric.allCases, id: \.self) { item in
                             Text(item.title).tag(item.rawValue)
                         }
@@ -78,10 +72,10 @@ struct TrendPanel: View {
                     }.padding(.horizontal, 4)
                 }
                 .menuStyle(.button).buttonStyle(.glass).menuIndicator(.hidden)
-                .controlSize(.large).accessibilityLabel("趋势指标，" + series.title)
-                GelSegments(label: "图表类型", choices: [
-                    GelChoice("line", "折线图", 44, "chart.xyaxis.line"),
-                    GelChoice("bars", "柱状图", 44, "chart.bar.fill")
+                .controlSize(.large).accessibilityLabel(L("趋势指标，", "Metric, ") + series.title)
+                GelSegments(label: L("图表类型", "Chart type"), choices: [
+                    GelChoice("line", L("折线图", "Line chart"), 44, "chart.xyaxis.line"),
+                    GelChoice("bars", L("柱状图", "Bar chart"), 44, "chart.bar.fill")
                 ], value: bars ? "bars" : "line", surface: surface) { bars = $0 == "bars" }
             }.frame(height: 36)
             if days.contains(where: { $0.total > 0 }) {
@@ -148,9 +142,9 @@ struct TrendPanel: View {
                     return .handled
                 }
                 .onChange(of: focused) { if !focused { hover = nil } }
-                .accessibilityLabel("每日趋势，" + series.title)
+                .accessibilityLabel(L("每日趋势，", "Daily usage, ") + series.title)
                 .accessibilityValue(chart.description(cursor ?? marked ?? chart.peak))
-                .accessibilityHint("左右键选择日期，回车筛选，退出键清除筛选")
+                .accessibilityHint(L("左右键选择日期，回车筛选，退出键清除筛选", "Use the arrow keys to select a date, Return to filter, and Escape to clear the date filter."))
                 .accessibilityAdjustableAction { direction in
                     let next = (cursor ?? marked ?? chart.peak) + (direction == .increment ? 1 : -1)
                     hover = min(days.count - 1, max(0, next))
@@ -192,23 +186,23 @@ private struct DayDetails: View {
     let selected: Bool
 
     private func item(_ label: String, _ value: String) -> some View {
-        HStack { Text(label).foregroundStyle(.secondary); Spacer(); Text(value) }
+        HStack(spacing: 3) { Text(label).foregroundStyle(.secondary); Spacer(minLength: 2); Text(value) }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(day.key).foregroundStyle(.secondary)
-            Text(day.total.formatted() + " Token").font(.system(size: 15, weight: .semibold))
-            item("缓存输入", day.cached.formatted())
-            item("未缓存输入", day.fresh.formatted())
-            item("输出", day.output.formatted())
-            item("其中推理", day.reasoning.formatted())
-            item("缓存命中率", day.input == 0 ? "—" : TrendMetric.rate.label(day.rate))
-            item("会话数", day.count.formatted())
-            Text(selected ? "点击取消日期筛选" : "点击查看这一天").font(.caption).foregroundStyle(.secondary)
+            Text(L(UsageText.number(day.total) + " Token", L10n.count(day.total, "token"))).font(.system(size: 15, weight: .semibold))
+            item(L("缓存输入", "Cached input"), UsageText.number(day.cached))
+            item(L("未缓存输入", "Uncached input"), UsageText.number(day.fresh))
+            item(L("输出", "Output"), UsageText.number(day.output))
+            item(L("其中推理", "Incl. reasoning"), UsageText.number(day.reasoning))
+            item(L("缓存命中率", "Cache hit rate"), day.input == 0 ? "—" : TrendMetric.rate.label(day.rate))
+            item(L("会话数", "Sessions"), UsageText.number(day.count))
+            Text(selected ? L("点击取消日期筛选", "Click to clear the date filter") : L("点击查看这一天", "Click to filter by this day")).font(.caption).foregroundStyle(.secondary)
         }
-        .font(.system(size: 11.5)).monospacedDigit().lineLimit(1)
-        .padding(.horizontal, 14).padding(.vertical, 10).frame(width: 194)
+        .font(.system(size: 11.5)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
+        .padding(.horizontal, 14).padding(.vertical, 10).frame(width: L10n.isEnglish ? 208 : 194)
         .glassEffect(.regular, in: .rect(cornerRadius: 16))
     }
 }
@@ -252,7 +246,7 @@ private struct DailyPlot {
         min(rows.count - 1, max(0, Int(((coordinate - x(0)) / step).rounded())))
     }
     func description(_ index: Int) -> String {
-        rows[index].key + "，" + (values[index].map(metric.label) ?? "无输入")
+        rows[index].key + L("，", ", ") + (values[index].map(metric.label) ?? L("无输入", "No input"))
     }
     private func point(_ index: Int) -> CGPoint {
         CGPoint(x: x(index), y: y(values[index] ?? 0))
@@ -379,7 +373,7 @@ struct ModelsPanel: View {
     private var total: Int { models.reduce(0) { $0 + $1.total } }
     private func percent(_ fraction: Double) -> String {
         if fraction > 0 && fraction < 0.001 { return "<0.1%" }
-        return (100 * fraction).formatted(.number.precision(.fractionLength(1))) + "%"
+        return (100 * fraction).formatted(.number.locale(L10n.locale).precision(.fractionLength(1))) + "%"
     }
 
     private func pick(_ key: String) {
@@ -390,9 +384,9 @@ struct ModelsPanel: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("模型分布").font(.system(size: 17, weight: .semibold))
+                Text(L("模型分布", "Model breakdown")).font(.system(size: 17, weight: .semibold))
                 Spacer()
-                Text("按 Token 总量").font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(L("按 Token 总量", "By total tokens")).font(.system(size: 12)).foregroundStyle(.secondary)
             }.frame(height: 36)
             if total > 0 {
                 GeometryReader { bounds in
@@ -427,7 +421,7 @@ struct ModelsPanel: View {
                 Circle().fill(colors[item.key] ?? .blue).frame(width: 9, height: 9)
                     .scaleEffect(hover == item.key && !reducedMotion ? 1.32 : 1)
                     .animation(reducedMotion ? nil : .spring(duration: 0.25, bounce: 0.36), value: hover == item.key)
-                Text(item.key).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.82)
+                Text(L10n.displayName(item.key)).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.82)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(percent(Double(item.total) / Double(total))).font(.system(size: 12, weight: .semibold))
                     .monospacedDigit().fixedSize()
@@ -443,11 +437,13 @@ struct ModelsPanel: View {
             else if hover == item.key { hover = nil }
         }
         .help(details(item))
-        .accessibilityHint(selected == item.key ? "取消该模型筛选" : "筛选该模型")
+        .accessibilityHint(selected == item.key ? L("取消该模型筛选", "Clear this model filter") : L("筛选该模型", "Filter by this model"))
     }
 
     private func details(_ item: Bucket) -> String {
-        item.key + " · " + item.total.formatted() + " Token · " + item.count.formatted() + " 个会话"
+        let tokens = L(UsageText.number(item.total) + " Token", L10n.count(item.total, "token"))
+        let sessions = L(UsageText.number(item.count) + " 个会话", L10n.count(item.count, "session"))
+        return [L10n.displayName(item.key), tokens, sessions].joined(separator: " · ")
     }
 
     private struct Slice: Identifiable {
@@ -506,11 +502,11 @@ struct ModelsPanel: View {
             }
             VStack(spacing: 3) {
                 if let active {
-                    Text(chartNumber(Double(active.item.total))).font(.system(size: 18, weight: .semibold))
-                    Text(active.item.count.formatted() + " 个会话").font(.caption).foregroundStyle(.secondary)
+                    Text(L10n.compact(Double(active.item.total))).font(.system(size: 18, weight: .semibold))
+                    Text(L(UsageText.number(active.item.count) + " 个会话", L10n.count(active.item.count, "session"))).font(.caption).foregroundStyle(.secondary)
                 } else {
-                    Text(models.count.formatted()).font(.system(size: min(33, diameter * 0.18), weight: .semibold))
-                    Text("个模型").font(.system(size: 12)).foregroundStyle(.secondary)
+                    Text(UsageText.number(models.count)).font(.system(size: min(33, diameter * 0.18), weight: .semibold))
+                    Text(L("个模型", models.count == 1 ? "model" : "models")).font(.system(size: 12)).foregroundStyle(.secondary)
                 }
             }
             .monospacedDigit().lineLimit(1).minimumScaleFactor(0.68)
@@ -525,7 +521,7 @@ struct ModelsPanel: View {
             }
         }
         .onTapGesture { point in if let key = hit(point) { pick(key) } }
-        .help(active.map { details($0.item) } ?? "点击色块筛选模型")
+        .help(active.map { details($0.item) } ?? L("点击色块筛选模型", "Click a segment to filter by model"))
         .accessibilityHidden(true)
     }
 }

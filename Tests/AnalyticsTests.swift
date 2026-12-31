@@ -58,12 +58,12 @@ struct AnalyticsTests {
         precondition(Analytics.summarize(newYear, q).days.count == 1)
 
         let raw = Analytics.csv(snapshot, q)
-        precondition(raw.hasPrefix("\"日期\",\"项目目录\""))
+        precondition(raw.hasPrefix(L("\"日期\",\"项目目录\"", "\"Date\",\"Project directory\"")))
         precondition(raw.components(separatedBy: "\r\n").count == 6)
         let subset = Analytics.csv(snapshot, filtered)
         precondition(subset.components(separatedBy: "\r\n").count == 3)
-        precondition(subset.contains("\"2024-03-01\",\"~/X\",\"A\",\"主会话\",\"44\",\"40\",\"24\",\"16\",\"4\",\"1\",\"1\""))
-        precondition(!subset.contains("自动审查") && !subset.contains(first))
+        precondition(subset.contains("\"2024-03-01\",\"~/X\",\"A\",\"\(L("主会话", "Main"))\",\"44\",\"40\",\"24\",\"16\",\"4\",\"1\",\"1\""))
+        precondition(!subset.contains(L("自动审查", "Auto-review")) && !subset.contains(first))
         let special = Snapshot(today: today, updated: "", zone: "UTC", sessions: [
             Session(project: "  =a,\"b\"\nc", rows: [row(today, "+test", 1)])
         ])

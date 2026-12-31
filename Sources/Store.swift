@@ -8,9 +8,9 @@ enum DashboardGlass: String, CaseIterable, Identifiable {
     static let key = "DashboardGlassSurface"
     var name: String {
         switch self {
-        case .liquid: "通透"
-        case .hybrid: "标准"
-        case .frosted: "磨砂"
+        case .liquid: L("通透", "Clear")
+        case .hybrid: L("标准", "Standard")
+        case .frosted: L("磨砂", "Frosted")
         }
     }
     static var initial: DashboardGlass {
@@ -30,19 +30,15 @@ enum DashboardSheet: String, Identifiable {
 
 enum UsageText {
     static func number(_ n: Int) -> String {
-        n.formatted(.number.grouping(.automatic).locale(Locale(identifier:"zh_CN")))
+        n.formatted(.number.grouping(.automatic).locale(L10n.locale))
     }
 
     static func split(_ n: Int) -> (String, String) {
-        guard n >= 10000 else { return (number(n), "") }
-        let divisor = n >= 100_000_000 ? 100_000_000 : 10_000
-        let value = Double(n) / Double(divisor)
-        return (value.formatted(.number.grouping(.never).precision(.fractionLength(0...2))), divisor == 10000 ? "万" : "亿")
+        L10n.split(Double(n))
     }
 
     static func compact(_ n: Int) -> String {
-        let (value, unit) = split(n)
-        return value + (unit.isEmpty ? "" : " " + unit)
+        L10n.compact(Double(n))
     }
 }
 
@@ -86,10 +82,10 @@ final class DashboardStore: ObservableObject {
     var warnings: String {
         guard let data = snapshot else { return "" }
         var notes: [String] = []
-        if data.noFolder { notes.append("未找到本机 Codex 会话目录。") }
-        if data.skipped > 0 { notes.append("\(data.skipped) 个文件或目录暂时无法读取。") }
-        if data.malformed > 0 { notes.append("已略过 \(data.malformed) 条格式异常的记录。") }
-        if data.cacheError { notes.append("缓存未能写入，下次启动将重新索引。") }
+        if data.noFolder { notes.append(L("未找到本机 Codex 会话目录。", "No local Codex session folder found.")) }
+        if data.skipped > 0 { notes.append(L("\(data.skipped) 个文件或目录暂时无法读取。", "Files or folders unavailable: \(data.skipped).")) }
+        if data.malformed > 0 { notes.append(L("已略过 \(data.malformed) 条格式异常的记录。", "Skipped \(L10n.count(data.malformed, "malformed record")).")) }
+        if data.cacheError { notes.append(L("缓存未能写入，下次启动将重新索引。", "Could not write the cache. The index will be rebuilt at the next launch.")) }
         return notes.joined(separator:" ")
     }
 
@@ -158,12 +154,12 @@ final class DashboardStore: ObservableObject {
         let csv = "\u{FEFF}" + Analytics.csv(snapshot, query)
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.commaSeparatedText]
-        panel.nameFieldStringValue = "Codex-用量-\(result.from)-\(result.to).csv"
+        panel.nameFieldStringValue = L("Codex-用量-", "Codex-Usage-") + "\(result.from)-\(result.to).csv"
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
             do {
                 try csv.write(to: url, atomically: true, encoding: .utf8)
-                self?.notify("已保存 CSV 文件")
+                self?.notify(L("已保存 CSV 文件", "CSV saved"))
             } catch {
                 NSAlert(error: error).runModal()
             }

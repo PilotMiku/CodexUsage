@@ -1,6 +1,6 @@
 import Foundation
 
-// swiftc -swift-version 5 -D CHECK Sources/{Usage,Analytics,Store}.swift Tests/StoreTests.swift -o .build/store-tests
+// swiftc -swift-version 5 -D CHECK Sources/{Usage,Localization,Analytics,Store}.swift Tests/StoreTests.swift -o .build/store-tests
 // .build/store-tests
 // Exercises the actual main-run-loop timer. No application or window is started.
 @main

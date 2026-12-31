@@ -250,10 +250,12 @@ private struct MetricTile: View {
         VStack(alignment:.leading,spacing:6) {
             Label(title,systemImage:symbol)
                 .labelStyle(StatLabelStyle(color:color))
-            HStack(alignment:.firstTextBaseline,spacing:4) {
+            HStack(alignment:.firstTextBaseline,spacing:L10n.isEnglish ? 1 : 4) {
                 Text(value.0).font(.system(size:compact ? 30:36,weight:.semibold)).monospacedDigit().tracking(-0.75)
                     .contentTransition(.numericText(value: magnitude))
-                Text(value.1).font(.system(size:compact ? 15:18,weight:.semibold))
+                if !value.1.isEmpty {
+                    Text(value.1).font(.system(size:compact ? 15:18,weight:.semibold))
+                }
             }
             .lineLimit(1).minimumScaleFactor(0.78)
             .animation(reduced ? nil : .spring(duration:0.39, bounce:0.15), value:query)
@@ -315,26 +317,28 @@ struct Metrics: View {
         let days = query.day.isEmpty ? summary.days : []
         let daily = Int((Double(t.total)/Double(max(days.count,1))).rounded())
         let rate = t.input > 0 ? (String(format:"%.2f",t.rate),"%") : ("—","")
+        let activity = L("活跃 \(summary.active) 天 · \(summary.projects.count) 个项目",
+                         L10n.count(summary.active, "day") + " · " + L10n.count(summary.projects.count, "project"))
         let columns = Array(repeating:GridItem(.flexible(minimum:0),spacing:gap),count:4)
         LazyVGrid(columns:columns,spacing:0) {
-            MetricTile(title:"Token 总量",symbol:"square.3.layers.3d",color:.blue,value:UsageText.split(t.total),
-                       caption:"日均 \(UsageText.compact(daily))",
-                       detail:"输入 \(UsageText.number(t.input))，输出 \(UsageText.number(t.output))",
+            MetricTile(title:L("Token 总量", "Total Tokens"),symbol:"square.3.layers.3d",color:.blue,value:UsageText.split(t.total),
+                       caption:L("日均 \(UsageText.compact(daily))", "\(UsageText.compact(daily)) per day"),
+                       detail:L("输入 \(UsageText.number(t.input))，输出 \(UsageText.number(t.output))", "\(UsageText.number(t.input)) input tokens and \(UsageText.number(t.output)) output tokens"),
                        values:days.map{Double($0.total)},compact:compact,surface:surface,
                        query:query,order:0,magnitude:Double(t.total))
-            MetricTile(title:"输出 Token",symbol:"arrow.up.forward.square",color:.teal,value:UsageText.split(t.output),
-                       caption:"其中推理 \(UsageText.compact(t.reasoning))",
-                       detail:"输出 \(UsageText.number(t.output))，其中推理 \(UsageText.number(t.reasoning))",
+            MetricTile(title:L("输出 Token", "Output Tokens"),symbol:"arrow.up.forward.square",color:.teal,value:UsageText.split(t.output),
+                       caption:L("其中推理 \(UsageText.compact(t.reasoning))", "\(UsageText.compact(t.reasoning)) reasoning"),
+                       detail:L("输出 \(UsageText.number(t.output))，其中推理 \(UsageText.number(t.reasoning))", "\(UsageText.number(t.output)) output tokens, including \(UsageText.number(t.reasoning)) reasoning tokens"),
                        values:days.map{Double($0.output)},compact:compact,surface:surface,
                        query:query,order:1,magnitude:Double(t.output))
-            MetricTile(title:"缓存命中率",symbol:"cylinder.split.1x2",color:.purple,value:rate,
-                       caption:"缓存输入 \(UsageText.compact(t.cached))",
-                       detail:"缓存输入 \(UsageText.number(t.cached))，总输入 \(UsageText.number(t.input))",
+            MetricTile(title:L("缓存命中率", "Cache Hit Rate"),symbol:"cylinder.split.1x2",color:.purple,value:rate,
+                       caption:L("缓存输入 \(UsageText.compact(t.cached))", "\(UsageText.compact(t.cached)) cached"),
+                       detail:L("缓存输入 \(UsageText.number(t.cached))，总输入 \(UsageText.number(t.input))", "\(UsageText.number(t.cached)) of \(UsageText.number(t.input)) input tokens were cached"),
                        values:days.filter{$0.input>0}.map(\.rate),compact:compact,surface:surface,
                        query:query,order:2,magnitude:t.rate)
-            MetricTile(title:"活跃会话",symbol:"bubble.left.and.bubble.right",color:.orange,value:(UsageText.number(t.count),"个"),
-                       caption:"活跃 \(summary.active) 天 · \(summary.projects.count) 个项目",
-                       detail:"当前范围内有用量的会话数，跨天只计一次。",
+            MetricTile(title:L("活跃会话", "Active Sessions"),symbol:"bubble.left.and.bubble.right",color:.orange,value:(UsageText.number(t.count),L("个", "")),
+                       caption:activity,
+                       detail:L("当前范围内有用量的会话数，跨天只计一次。", "Each session with usage in this range counts once, even if it spans multiple days."),
                        values:days.map{Double($0.count)},compact:compact,surface:surface,
                        query:query,order:3,magnitude:Double(t.count))
         }

@@ -180,7 +180,7 @@ struct RecapArt: View {
         g.stroke(disk(center, 60), with: .color(.white.opacity(0.27)), lineWidth: 0.9)
         let count = Text(String(summary.models.count)).font(.system(size: 48, weight: .bold, design: .rounded))
         g.draw(count.foregroundStyle(.white), at: CGPoint(x: 150, y: 128))
-        let caption = Text("个模型").font(.system(size: 14, weight: .medium))
+        let caption = Text(L("个模型", summary.models.count == 1 ? "model" : "models")).font(.system(size: 14, weight: .medium))
         g.draw(caption.foregroundStyle(.white.opacity(0.84)), at: CGPoint(x: 150, y: 166))
         glint(&g, 77, 59, 10)
         glint(&g, 243, 198, 6)

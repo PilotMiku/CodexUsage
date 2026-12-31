@@ -127,9 +127,14 @@ enum Analytics {
             let key = [segment.day, session.project, segment.model, session.kind]
             groups[key, default: Bucket()].add(segment.tokens, session: index)
         }
-        let header = ["日期", "项目目录", "模型", "会话类型", "Token 总量", "输入", "其中缓存输入",
+        let header = L10n.isEnglish
+            ? ["Date", "Project directory", "Model", "Session type", "Total tokens", "Input tokens",
+               "Cached input", "Uncached input", "Output tokens", "Reasoning tokens", "Unique sessions"]
+            : ["日期", "项目目录", "模型", "会话类型", "Token 总量", "输入", "其中缓存输入",
                       "未缓存输入", "输出", "其中推理", "去重会话数"]
-        let kinds = ["main": "主会话", "agent": "子代理", "review": "自动审查"]
+        let kinds = L10n.isEnglish
+            ? ["main": "Main", "agent": "Subagent", "review": "Auto-review"]
+            : ["main": "主会话", "agent": "子代理", "review": "自动审查"]
         func quote(_ text: String) -> String {
             let initial = text.first { !$0.isWhitespace && $0 != "\u{feff}" }
             let prefix = initial.map { "=+@-".contains($0) } == true ? "'" : ""
@@ -141,7 +146,7 @@ enum Analytics {
         }
         for fields in ordered {
             guard let bucket = groups[fields] else { continue }
-            var row = [fields[0], fields[1], fields[2], kinds[fields[3]] ?? fields[3]]
+            var row = [fields[0], L10n.displayName(fields[1]), L10n.displayName(fields[2]), kinds[fields[3]] ?? fields[3]]
             let values = [bucket.total, bucket.input, bucket.cached, bucket.fresh, bucket.output, bucket.reasoning, bucket.count]
             row.append(contentsOf: values.map(String.init))
             lines.append(row.map(quote).joined(separator: ","))

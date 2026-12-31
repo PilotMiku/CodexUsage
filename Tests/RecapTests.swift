@@ -83,10 +83,34 @@ struct RecapTests {
             current, tied, pattern([1, 0, 1])
         ]
         precondition(Set(variants.map(\.persona)).count == variants.count)
+        if L10n.isEnglish {
+            precondition(Set(variants.map(\.persona)) == [
+                "Fresh Start", "One-Day Story", "Sprinter", "Marathoner", "Project Explorer",
+                "Model Explorer", "Specialist", "Steady Builder", "At Your Own Pace"
+            ])
+            precondition(Recap.dayLabel("2024-02-29", full: true) == "Feb 29, 2024")
+            precondition(Recap.dayLabel("2024-02-29", full: false) == "Feb 29")
+            precondition(one.verdict.contains("1 model across 1 session and 1 project"))
+            precondition(variants[3].verdict.contains("7 days in a row"))
+            precondition(across.persona == "Sprinter" && across.verdict.contains("Jan 1, 2026"), across.verdict)
+            precondition(Recap.rateLabel(0.023) == "less than 0.1%")
+            precondition(Recap.rateLabel(99.98) == "more than 99.9%")
+        } else {
+            precondition(one.persona == "单日记录者")
+            precondition(Recap.dayLabel("2024-02-29", full: true) == "2024 年 2 月 29 日")
+            precondition(Recap.dayLabel("2024-02-29", full: false, spaced: false) == "2月29日")
+        }
         for recap in variants + [across, leap] {
-            precondition((3...7).contains(recap.persona.count))
-            precondition((45...75).contains(recap.verdict.count), recap.verdict)
-            precondition(recap.verdict.filter { $0 == "。" }.count == 2)
+            if L10n.isEnglish {
+                precondition(recap.persona.allSatisfy(\.isASCII))
+                precondition(recap.verdict.allSatisfy(\.isASCII), recap.verdict)
+                precondition(recap.verdict.count <= 175, recap.verdict)
+                precondition(recap.verdict.components(separatedBy: ". ").count == 2, recap.verdict)
+            } else {
+                precondition((3...7).contains(recap.persona.count))
+                precondition((45...75).contains(recap.verdict.count), recap.verdict)
+                precondition(recap.verdict.filter { $0 == "。" }.count == 2)
+            }
             precondition(!recap.verdict.contains("private") && !recap.verdict.contains(where: { ":;：；".contains($0) }))
         }
         print("Recap tests passed · year bounds, selected day, filters, deduplication, leap days, ties, streaks, shares and local feedback")

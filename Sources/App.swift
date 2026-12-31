@@ -28,7 +28,7 @@ final class DashboardApp: NSObject, NSApplicationDelegate {
         window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
-        window.title = "Codex 用量"
+        window.title = L10n.name
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
@@ -40,12 +40,7 @@ final class DashboardApp: NSObject, NSApplicationDelegate {
         #if CHECK
         NativeCheck.configure(window, store: store)
         #endif
-        let dashboard = DashboardView(store: store).environment(\.locale, Locale(identifier:"zh_CN"))
-        let hosting = NSHostingView(rootView: dashboard)
-        hosting.safeAreaRegions = []
-        hosting.sizingOptions = []
-        hosting.frame = NSRect(origin:.zero,size:size)
-        window.contentView = hosting
+        displayDashboard(size: size)
         window.center()
         #if !CHECK
         window.setFrameAutosaveName("CodexUsageDashboard")
@@ -53,6 +48,29 @@ final class DashboardApp: NSObject, NSApplicationDelegate {
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         store.start()
+    }
+
+    private func displayDashboard(size: NSSize) {
+        let dashboard = DashboardView(store: store).environment(\.locale, L10n.locale)
+        let hosting = NSHostingView(rootView: dashboard)
+        hosting.safeAreaRegions = []
+        hosting.sizingOptions = []
+        hosting.frame = NSRect(origin:.zero,size:size)
+        window.contentView = hosting
+    }
+
+    @objc private func changeLanguage(_ item: NSMenuItem) {
+        guard let raw = item.representedObject as? String,
+              let language = AppLanguage(rawValue: raw), language != L10n.language else { return }
+        L10n.language = language
+        #if !CHECK
+        UserDefaults.standard.set(raw, forKey: AppLanguage.key)
+        #endif
+        window.title = L10n.name
+        store.message = nil
+        store.sheet = nil
+        displayDashboard(size: window.contentView?.bounds.size ?? window.frame.size)
+        buildMenu()
     }
 
     private func buildMenu() {
@@ -64,25 +82,25 @@ final class DashboardApp: NSObject, NSApplicationDelegate {
             item.submenu = sub
             return sub
         }
-        let app = submenu("Codex 用量")
-        app.addItem(withTitle:"关于 Codex 用量",action:#selector(NSApplication.orderFrontStandardAboutPanel(_:)),keyEquivalent:"")
-        app.addItem(withTitle:"统计说明",action:#selector(help),keyEquivalent:"/").target = self
+        let app = submenu(L10n.name)
+        app.addItem(withTitle:L("关于 Codex 用量", "About Codex Usage"),action:#selector(NSApplication.orderFrontStandardAboutPanel(_:)),keyEquivalent:"")
+        app.addItem(withTitle:L("统计说明", "Usage Guide"),action:#selector(help),keyEquivalent:"/").target = self
         app.addItem(.separator())
-        app.addItem(withTitle:"隐藏 Codex 用量",action:#selector(NSApplication.hide(_:)),keyEquivalent:"h")
-        app.addItem(withTitle:"退出 Codex 用量",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
-        let file = submenu("文件")
-        file.addItem(withTitle:"导出 CSV…",action:#selector(exportCSV),keyEquivalent:"e").target = self
-        file.addItem(withTitle:"关闭窗口",action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w")
-        let edit = submenu("编辑")
-        for (title,key,action) in [("撤销","z","undo:"),("剪切","x","cut:"),("拷贝","c","copy:"),
-                                   ("粘贴","v","paste:"),("全选","a","selectAll:")] {
+        app.addItem(withTitle:L("隐藏 Codex 用量", "Hide Codex Usage"),action:#selector(NSApplication.hide(_:)),keyEquivalent:"h")
+        app.addItem(withTitle:L("退出 Codex 用量", "Quit Codex Usage"),action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
+        let file = submenu(L("文件", "File"))
+        file.addItem(withTitle:L("导出 CSV…", "Export CSV…"),action:#selector(exportCSV),keyEquivalent:"e").target = self
+        file.addItem(withTitle:L("关闭窗口", "Close Window"),action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w")
+        let edit = submenu(L("编辑", "Edit"))
+        for (title,key,action) in [(L("撤销", "Undo"),"z","undo:"),(L("剪切", "Cut"),"x","cut:"),(L("拷贝", "Copy"),"c","copy:"),
+                                   (L("粘贴", "Paste"),"v","paste:"),(L("全选", "Select All"),"a","selectAll:")] {
             edit.addItem(withTitle:title,action:NSSelectorFromString(action),keyEquivalent:key)
         }
-        let view = submenu("显示")
-        view.addItem(withTitle:"立即刷新",action:#selector(refresh),keyEquivalent:"r").target = self
-        view.addItem(withTitle:"自定义日期…",action:#selector(calendar),keyEquivalent:"d").target = self
-        view.addItem(withTitle:"用量回顾…",action:#selector(recap),keyEquivalent:"y").target = self
-        let choices = NSMenu(title:"玻璃外观")
+        let view = submenu(L("显示", "View"))
+        view.addItem(withTitle:L("立即刷新", "Refresh"),action:#selector(refresh),keyEquivalent:"r").target = self
+        view.addItem(withTitle:L("自定义日期…", "Date Range…"),action:#selector(calendar),keyEquivalent:"d").target = self
+        view.addItem(withTitle:L("用量回顾…", "Usage Recap…"),action:#selector(recap),keyEquivalent:"y").target = self
+        let choices = NSMenu(title:L("玻璃外观", "Glass Appearance"))
         for choice in DashboardGlass.allCases {
             let item = choices.addItem(withTitle:choice.name,action:#selector(switchGlass(_:)),keyEquivalent:"")
             item.target = self
@@ -90,9 +108,17 @@ final class DashboardApp: NSObject, NSApplicationDelegate {
             item.state = choice == store.surface ? .on : .off
         }
         view.addItem(withTitle:choices.title,action:nil,keyEquivalent:"").submenu = choices
-        let windows = submenu("窗口")
-        windows.addItem(withTitle:"最小化",action:#selector(NSWindow.performMiniaturize(_:)),keyEquivalent:"m")
-        windows.addItem(withTitle:"缩放",action:#selector(NSWindow.performZoom(_:)),keyEquivalent:"")
+        let languages = NSMenu(title:L("语言", "Language"))
+        for option in AppLanguage.allCases {
+            let item = languages.addItem(withTitle: option.title, action: #selector(changeLanguage(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = option.rawValue
+            item.state = option == L10n.language ? .on : .off
+        }
+        view.addItem(withTitle:languages.title,action:nil,keyEquivalent:"").submenu = languages
+        let windows = submenu(L("窗口", "Window"))
+        windows.addItem(withTitle:L("最小化", "Minimize"),action:#selector(NSWindow.performMiniaturize(_:)),keyEquivalent:"m")
+        windows.addItem(withTitle:L("缩放", "Zoom"),action:#selector(NSWindow.performZoom(_:)),keyEquivalent:"")
         NSApp.windowsMenu = windows
         NSApp.mainMenu = menu
     }
